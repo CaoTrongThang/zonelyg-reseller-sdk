@@ -1,0 +1,33 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+target/
+out/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Java
+*.class
+*.jar
+*.war
+
+# Env & local secrets
+.env
+.env.*
+!.env.example
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml

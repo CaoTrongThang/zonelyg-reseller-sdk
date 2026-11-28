@@ -1,0 +1,606 @@
+openapi: 3.1.0
+info:
+  title: ZonelyG Reseller API
+  version: 1.0.0
+  description: >
+    Official OpenAPI 3.1 contract for the ZonelyG Reseller API v1.
+    Import this file into Postman, Insomnia, Swagger UI, or any OpenAPI code generator
+    if you use a language without an official SDK in this repository.
+  contact:
+    name: ZonelyG
+    url: https://zonelyg.com/reseller-panel/docs
+servers:
+  - url: https://zonelyg.com/api/reseller/v1
+    description: Production API
+security:
+  - ApiKeyHeader: []
+  - BearerAuth: []
+
+tags:
+  - name: Account
+  - name: Services
+  - name: Steam Gifts
+  - name: Orders
+  - name: Deposits
+  - name: Webhooks
+  - name: Market
+
+paths:
+  /me:
+    get:
+      tags: [Account]
+      summary: Get account profile, wallet balance, tier, stats, and plans
+      operationId: getAccount
+      responses:
+        "200":
+          description: Account profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/ApiError"
+    post:
+      tags: [Account]
+      summary: Subscribe to a reseller plan or rotate API key
+      operationId: postAccountAction
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional idempotency key when action is "subscribe".
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action, tier]
+                  properties:
+                    action:
+                      type: string
+                      const: subscribe
+                    tier:
+                      type: string
+                      enum: [bronze, gold, platinum]
+                - type: object
+                  required: [action]
+                  properties:
+                    action:
+                      type: string
+                      const: generate_key
+      responses:
+        "200":
+          description: Plan subscribed/extended
+        "201":
+          description: New API key generated
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "402":
+          $ref: "#/components/responses/ApiError"
+
+  /services:
+    get:
+      tags: [Services]
+      summary: List available top-up and gift card services
+      operationId: listServices
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [topup, gift_card]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: locale
+          in: query
+          schema:
+            type: string
+            example: en-US
+      responses:
+        "200":
+          description: Paginated service list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceListEnvelope"
+
+  /services/{slug}:
+    get:
+      tags: [Services]
+      summary: Get service details and paginated SKU pricing
+      operationId: getService
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sku
+          in: query
+          schema:
+            type: string
+        - name: locale
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Service metadata and paginated products
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /check-uid:
+    post:
+      tags: [Services]
+      summary: Validate a player UID (and optional server) before placing an order
+      operationId: checkUid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_slug, uid]
+              properties:
+                service_slug:
+                  type: string
+                uid:
+                  type: string
+                server:
+                  type: string
+      responses:
+        "200":
+          description: UID check result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      valid:
+                        type: boolean
+                      player_name:
+                        type: ["string", "null"]
+
+  /steam-gifts:
+    get:
+      tags: [Steam Gifts]
+      summary: Search or browse the Steam Gift catalog
+      operationId: listSteamGifts
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 24
+        - name: featured
+          in: query
+          schema:
+            type: string
+            enum: ["1"]
+      responses:
+        "200":
+          description: Paginated Steam games
+
+  /steam-gifts/{appid}:
+    get:
+      tags: [Steam Gifts]
+      summary: Get live reseller pricing and package SKUs for a Steam app
+      operationId: getSteamGift
+      parameters:
+        - name: appid
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Steam Gift packages and per-region prices
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /orders:
+    get:
+      tags: [Orders]
+      summary: List orders for the authenticated reseller
+      operationId: listOrders
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: external_order_id
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, processing, completed, failed, refunded]
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [reseller_api]
+      responses:
+        "200":
+          description: Paginated orders
+    post:
+      tags: [Orders]
+      summary: Place a top-up, gift card, or Steam Gift order
+      operationId: createOrder
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique key (1-255 chars) preventing duplicate charges on retry.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku]
+              properties:
+                sku:
+                  type: string
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                external_order_id:
+                  type: string
+                  maxLength: 128
+                fields:
+                  type: object
+                  additionalProperties: true
+                  properties:
+                    uid:
+                      type: string
+                    server:
+                      type: string
+                    username:
+                      type: string
+                    password:
+                      type: string
+                    invite_url:
+                      type: string
+                    steam_region:
+                      type: string
+                      minLength: 2
+                      maxLength: 2
+      responses:
+        "201":
+          description: Order created
+        "200":
+          description: Idempotent replay of an existing order
+          headers:
+            Idempotent-Replayed:
+              schema:
+                type: string
+                enum: ["true"]
+        "400":
+          $ref: "#/components/responses/ApiError"
+        "402":
+          $ref: "#/components/responses/ApiError"
+        "409":
+          $ref: "#/components/responses/ApiError"
+
+  /orders/{id}:
+    get:
+      tags: [Orders]
+      summary: Fetch a single order by ZonelyG order ID
+      operationId: getOrder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Order detail
+        "404":
+          $ref: "#/components/responses/ApiError"
+
+  /deposits:
+    get:
+      tags: [Deposits]
+      summary: Get USDT (BSC) wallet info, pending requests, and completed deposits
+      operationId: listDeposits
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Deposits overview
+    post:
+      tags: [Deposits]
+      summary: Create a USDT (BSC) deposit request or verify an on-chain deposit
+      operationId: postDepositAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [amount_usd]
+                  properties:
+                    action:
+                      type: string
+                      const: create
+                    amount_usd:
+                      type: number
+                - type: object
+                  required: [action]
+                  properties:
+                    action:
+                      type: string
+                      const: verify
+                    request_id:
+                      type: string
+                    tx_hash:
+                      type: string
+      responses:
+        "201":
+          description: Deposit request created
+        "200":
+          description: Verification status
+
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      summary: Get current webhook configuration
+      operationId: getWebhook
+      responses:
+        "200":
+          description: Webhook config
+    put:
+      tags: [Webhooks]
+      summary: Configure or update webhook URL and enabled flag
+      operationId: updateWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                enabled:
+                  type: boolean
+                  default: true
+      responses:
+        "200":
+          description: Updated webhook config (includes signing_secret on first setup)
+    post:
+      tags: [Webhooks]
+      summary: Send a signed test webhook ping or rotate signing secret
+      operationId: postWebhookAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum: [test, rotate_secret]
+                  default: test
+      responses:
+        "200":
+          description: Test delivery result or rotated signing secret
+
+  /market/orders/{id}/deliver:
+    post:
+      tags: [Market]
+      summary: Deliver secrets/keys for a P2P Market seller order
+      operationId: deliverMarketOrder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delivered_secrets]
+              properties:
+                delivered_secrets:
+                  type: array
+                  items:
+                    type: string
+                message:
+                  type: string
+      responses:
+        "200":
+          description: Delivery recorded
+
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    BearerAuth:
+      type: http
+      scheme: bearer
+  responses:
+    ApiError:
+      description: Error envelope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          type: object
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            retryable:
+              type: boolean
+    AccountProfileEnvelope:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        data:
+          type: object
+          properties:
+            id:
+              type: string
+            username:
+              type: string
+            email:
+              type: ["string", "null"]
+            tier:
+              type: string
+              enum: [standard, bronze, gold, platinum]
+            is_reseller:
+              type: boolean
+            steam_gift_enabled:
+              type: boolean
+            subscription_expires_at:
+              type: ["string", "null"]
+            balance_usd:
+              type: string
+            balance_micros:
+              type: integer
+            currency:
+              type: string
+            api_key_prefix:
+              type: ["string", "null"]
+    ServiceListEnvelope:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  localized_name:
+                    type: string
+                  thumbnail_url:
+                    type: ["string", "null"]
+                  supports_uid_check:
+                    type: boolean
+                  only_sell_from_stock:
+                    type: boolean
+            page:
+              type: integer
+            limit:
+              type: integer
+            total:
+              type: integer
+            total_pages:
+              type: integer
